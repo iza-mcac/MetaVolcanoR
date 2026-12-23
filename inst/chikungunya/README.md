@@ -1,6 +1,6 @@
 # Chikungunya case study
 
-R Markdown workflows that reproduce the chikungunya analyses of the MetaVolcanoR manuscript. No sequencing reads are reprocessed. Counts come from recount3 and from count tables deposited in GEO, and the other inputs are differential-expression tables published by the original authors. The comments inside the scripts are in Portuguese.
+R Markdown workflows that reproduce the chikungunya analyses of the MetaVolcanoR manuscript. A walkthrough with the figures is on the package website: https://csbl-usp.github.io/MetaVolcanoR/articles/Chikungunya.html. No sequencing reads are reprocessed. Counts come from recount3 and from count tables deposited in GEO, and the other inputs are differential-expression tables published by the original authors. The comments inside the scripts are in Portuguese.
 
 After installing the package, the folder is at `system.file("chikungunya", package = "MetaVolcanoR")`.
 
@@ -11,7 +11,7 @@ After installing the package, the folder is at `system.file("chikungunya", packa
 | 1 | `01_aguda_validacao_cronica.Rmd` | Acute-phase meta-analysis (northeastern Brazil and Nicaragua from recount3 with DESeq2, plus Feira de Santana), leave-one-study-out robustness, evaluation by subsampling and permutation of the Nicaraguan cohort, and chronic meta-analysis (Réunion, Itabuna, Rio D0) | `results_finais/` |
 | 2 | `02_macrofagos.Rmd` | Macrophage meta-analysis (GSE193977, GSE182287, GSE186564) and the effect of the aberrant U937 study | `results_macrofagos_v2/` |
 | 2b | `02b_macrofagos_sem_U937.Rmd` | Meta-analysis of the macrophage studies without and with GSE182287 (U937): REM, the with-versus-without comparison and Hallmark enrichment | `results_macrofagos_v3/` |
-| 3 | `03_figuras.Rmd` | Fig. 2 and 3 and Online Resources 1 to 5 | `results_figuras/` |
+| 3 | `03_figuras.Rmd` | Main figures and Online Resources 1 to 5 (the script saves them as `Fig2` and `Fig3`, which are Figs. 1 and 2 of the submitted manuscript) | `results_figuras/` |
 | extra | `extra/comparacao_ferramentas.Rmd` | Comparison with metafor (HKSJ, DerSimonian–Laird) and metaRNASeq on the same subsamples. This analysis is not reported in the manuscript. | `results_comparacao/` |
 
 Render each file from this folder, in order, for example with `rmarkdown::render("01_aguda_validacao_cronica.Rmd")`. Step 3 reads the outputs of steps 1, 2 and 2b.

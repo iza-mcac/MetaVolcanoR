@@ -1,0 +1,115 @@
+---
+title: "Chikungunya case study"
+output: rmarkdown::html_document
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(eval = FALSE, collapse = TRUE, comment = "#>")
+```
+
+This article walks through the chikungunya analyses of the MetaVolcanoR manuscript. They combine published blood transcriptomes of acute and chronic chikungunya and three macrophage datasets, and they show what the package does when cohorts agree, when they barely overlap, and when one study is technically aberrant.
+
+The analyses are distributed with the package as R Markdown workflows in `inst/chikungunya`. They start from count tables in recount3 and GEO and from differential-expression tables published by the original authors, so no sequencing reads are reprocessed. The code below is shown but not run here: the workflows download data and fit DESeq2 models, which takes longer than a website build allows. The figures are the ones produced by the workflows.
+
+## Getting the workflows
+
+```{r}
+# install.packages("remotes")
+remotes::install_github("csbl-usp/MetaVolcanoR")
+
+wf <- system.file("chikungunya", package = "MetaVolcanoR")
+file.copy(wf, "~/metavolcanor_chikv", recursive = TRUE)
+setwd("~/metavolcanor_chikv/chikungunya")
+list.files()
+```
+
+Render the files in this order. Each writes its results to its own folder, and step 3 reads the outputs of steps 1, 2 and 2b.
+
+| Step | File | What it does | Outputs |
+|---|---|---|---|
+| 1 | `01_aguda_validacao_cronica.Rmd` | Acute-phase meta-analysis, leave-one-study-out robustness, evaluation by subsampling and permutation, chronic meta-analysis | `results_finais/` |
+| 2 | `02_macrofagos.Rmd` | Differential expression of the three macrophage datasets (downloads the GEO archives on first run) | `results_macrofagos_v2/` |
+| 2b | `02b_macrofagos_sem_U937.Rmd` | Macrophage meta-analysis without and with the U937 study | `results_macrofagos_v3/` |
+| 3 | `03_figuras.Rmd` | Main figures and Online Resources 1 to 5 | `results_figuras/` |
+
+```{r}
+rmarkdown::render("01_aguda_validacao_cronica.Rmd")
+rmarkdown::render("02_macrofagos.Rmd")
+rmarkdown::render("02b_macrofagos_sem_U937.Rmd")
+rmarkdown::render("03_figuras.Rmd")
+```
+
+The subsampling evaluation in step 1 takes one to three hours; set `par$rodar_validacao <- FALSE` at the top of the file to skip it. Input tables live in `data/`; pass another folder with `params = list(data_dir = "...")`. The comments inside the scripts are in Portuguese. The numbers in the manuscript were obtained with MetaVolcanoR 1.0.3 and msigdbr 26.2.0.
+
+## Datasets
+
+| Setting | Study | Contrast | Input |
+|---|---|---|---|
+| Acute | Northeastern Brazil (recount3 SRP183186) | Acute vs. healthy | DESeq2 on deposited counts (20,678 genes) |
+| Acute | Nicaragua (recount3 SRP109111) | Acute vs. convalescent, 43 paired patients | DESeq2 on deposited counts (20,105) |
+| Acute | Feira de Santana | Acute vs. control | Authors' list, edgeR (363) |
+| Chronic | Réunion, CHIKGene | Chronic vs. non-chronic, 12–15 years after infection | Authors' list (1,549) |
+| Chronic | Itabuna, Bahia | Acute-phase samples, later chronic vs. recovered | Complete table (13,582) |
+| Chronic | Rio de Janeiro | Acute-phase samples, later pCHIKV-CIJD vs. no CIJD | Authors' list, FDR < 0.1 (83) |
+| Macrophages | GSE193977, GSE182287 (U937), GSE186564 | CHIKV vs. mock, 24 h | DESeq2 on deposited counts |
+
+## The core calls
+
+Each study enters as one table with a gene identifier, a log2 fold change, a p-value and a 95% confidence interval. When a study reports only a p-value, as the Rio list does, the standard error is derived from it.
+
+```{r}
+library(MetaVolcanoR)
+
+# deg: named list of data frames with Symbol, Log2FC, pvalue, CI.L, CI.R
+meta <- rem_mv(diffexp = deg,
+               pcriteria = "pvalue", foldchangecol = "Log2FC",
+               genenamecol = "Symbol", geneidcol = NULL,
+               llcol = "CI.L", rlcol = "CI.R",
+               collaps = FALSE, jobname = "acute_REM",
+               outputfolder = ".", draw = "HTML",
+               fdr_method = "BH")       # test = "knha" for the HKSJ adjustment
+
+head(meta@metaresult)   # per gene: summary log2FC, CI, p, adjusted p, het_tau2, het_I2, ntimes
+meta@MetaVolcano        # REM meta-volcano plot
+
+draw_forest(meta, gene = "IFI27")
+```
+
+Gene-set enrichment uses the signed REM statistic, `sign(log2FC) * -log10(p)`, with fgsea against the MSigDB Hallmark, C8 and C3 GTRD collections.
+
+## Acute phase: cohorts that agree
+
+The acute cohorts differ in comparison group, pipeline and reporting format, but the expected direction of their consensus is known, so they act as a positive control. The REM identified 6,440 of the 17,104 genes measured in at least two cohorts at FDR < 0.05, led by interferon-stimulated genes, and nine Hallmark sets, all positively enriched. Removing any one cohort kept at least 78% of these genes at FDR < 0.05.
+
+![Meta-analysis of three acute cohorts: per-study volcano plots, genes reported per study, REM meta-volcano and Hallmark enrichment.](figures/fig1_acute.png)
+
+![Online Resource 2: per-cohort estimates of three interferon-stimulated genes, Hallmark enrichment per cohort and in the REM, and leave-one-cohort-out robustness.](figures/or2.png)
+
+## Evaluation by subsampling
+
+The 43 Nicaraguan patients were split at random into four studies of 10 or 11 patients, 20 times. Single subsets found on average 49% of the genes detected in the complete cohort; the REM of the four subsets recovered 89% with 99% precision and called no gene when the labels were permuted. Fisher's method recovered 81% and vote counting 50%.
+
+![Online Resource 1: design, sensitivity and precision of each strategy, calibration under permuted labels, and z test versus HKSJ.](figures/or1.png)
+
+## Chronic disease: cohorts that barely overlap
+
+Two of the three chronic studies published only the genes selected by their authors, so 91% of the 13,940 genes were measured in a single cohort. MetaVolcanoR does not correct this; it makes it visible through the number of contributing studies, the sign concordance between cohorts and leave-one-out analyses. Of the five Hallmark sets found, only protein secretion and adipogenesis did not depend on a single cohort.
+
+![Online Resource 3: per-study volcano plots, genes reported per study, REM meta-volcano and Hallmark enrichment of the chronic analysis.](figures/or3.png)
+
+![Online Resource 4: cohorts per gene, sign concordance between cohorts, and leave-one-out analyses of genes and gene sets.](figures/or4.png)
+
+![Comparison of the chronic and acute meta-analyses at the gene and gene-set level, with cell-type and transcription-factor enrichment.](figures/fig2_chronic_vs_acute.png)
+
+## Macrophages: a technically aberrant study
+
+In GSE182287 (U937-derived macrophages), 85% of genes were at FDR < 0.05 and 55% had |log2FC| > 8, including housekeeping genes. Including it made the study weights nearly equal: the summary log2FC of CXCL10 changed from 3.90 to −0.81, the interferon-α response lost significance and eight Hallmark sets became significant only with it. Simple quality metrics of the input tables, together with the heterogeneity statistics and forest plots, flagged the problem before interpretation.
+
+![Online Resource 5: quality metrics, fold-change distributions, REM without versus with GSE182287, forest plots of CXCL10 and RSAD2, and Hallmark enrichment.](figures/or5.png)
+
+## Take-aways
+
+- Read the summary estimates together with the number of contributing studies (`ntimes`) and the heterogeneity statistics.
+- Filtered gene lists can enter the meta-analysis, but a missing gene means "not reported", not "unchanged".
+- With two or three studies, use the results to prioritise genes; the HKSJ adjustment (`test = "knha"`) is recommended once features are measured in at least three to five studies.
+- Screen each input table for technical artefacts before pooling.

@@ -7,3 +7,4 @@
 ^docs$
 ^data-raw$
 ^_pkgdown\.yml$
+^vignettes/articles$
